@@ -12,7 +12,7 @@ static Declaration* resolve_declaration(Declaration* c_declaration, HashMap* map
 static Statement* resolve_statement(Statement* c_statement, HashMap* map);
 static Expression* resolve_expression(Expression* c_expression, HashMap* map);
 
-static void generate_unique_name(char* src);
+static void generate_unique_name(char* src, int size);
 
 Program* resolve_variables(Program* c_program, HashMap* map) {
     Program* program = malloc(sizeof(Program));
@@ -101,7 +101,7 @@ static Declaration* resolve_declaration(Declaration* c_declaration, HashMap* map
     char unique_name[TOKEN_IDENTIFIER_LENGTH];
 
     strcpy(unique_name, c_declaration->identfier);
-    generate_unique_name(unique_name);
+    generate_unique_name(unique_name, TOKEN_IDENTIFIER_LENGTH);
     
     HashMap_put(map, c_declaration->identfier, unique_name);
 
@@ -259,10 +259,10 @@ static Expression* resolve_expression(Expression* c_expression, HashMap* map) {
     return exp;
 }
 
-static void generate_unique_name(char* src) {
+static void generate_unique_name(char* src, int size) {
     char extra[14];
     snprintf(extra, sizeof(extra), ".%d", var_counter);
-    snprintf(strlen(src) + src, sizeof(src) - strlen(src), "%s", extra);
+    snprintf(strlen(src) + src, size - strlen(src), "%s", extra);
     
     var_counter++;
 }
