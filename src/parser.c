@@ -23,12 +23,6 @@ static Expression* parse_factor(Lexer* lexer);
 static Expression* parse_expression(Lexer* lexer, int min_precedence);
 static Unop* parse_unop(Lexer* lexer);
 
-static void free_block_body(BlockItemArray* body);
-static void free_block_item(BlockItem* item);
-static void free_statement(Statement* statement);
-static void free_declaration(Declaration* declaration);
-static void free_expression(Expression* exp);
-
 static void pretty_print_block_body(BlockItemArray body);
 static void pretty_print_statement(Statement* statement);
 static void pretty_print_declaration(Declaration* declaration);

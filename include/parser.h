@@ -130,4 +130,10 @@ Program* get_ast(Lexer* lexer);
 void pretty_print(Program* program);
 void free_ast(Program* program);
 
+void free_block_body(BlockItemArray* body);
+void free_block_item(BlockItem* item);
+void free_statement(Statement* statement);
+void free_declaration(Declaration* declaration);
+void free_expression(Expression* exp);
+
 #endif
