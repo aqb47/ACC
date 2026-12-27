@@ -7,9 +7,11 @@
 
 #include "../include/lexer.h"
 #include "../include/parser.h"
+#include "../include/sem.h"
 #include "../include/tac.h"
 #include "../include/asm.h"
 #include "../include/emit.h"
+#include "../include/hm.h"
 
 static int is_option(char* str) {
     return str[0] == '-' && str[1] == '-';
@@ -80,7 +82,7 @@ int main(int argc, char* argv[]) {
     char* input_path = NULL;
 
     // Options
-    int lex = 0, parse = 0, codegen = 0, tac = 0, assemble = 0, print = 0;
+    int lex = 0, parse = 0, codegen = 0, tac = 0, assemble = 0, print = 0, validate = 0;
 
     // Go through all arguments
     for (int idx = 1; idx < argc; idx++) {
@@ -89,6 +91,7 @@ int main(int argc, char* argv[]) {
         else if (strcmp(argv[idx], "--parse") == 0) parse = 1;
         else if (strcmp(argv[idx], "--codegen") == 0) codegen = 1;
         else if (strcmp(argv[idx], "--tac") == 0 || strcmp(argv[idx], "--tacky") == 0) tac = 1;
+        else if (strcmp(argv[idx], "--validate") == 0) validate = 1;
         else if (strcmp(argv[idx], "--print") == 0) print = 1;
         else if (strcmp(argv[idx], "-S") == 0) assemble = 1;
         else if (is_option(argv[idx])) {
@@ -183,14 +186,41 @@ int main(int argc, char* argv[]) {
         goto cleanup;
     } 
 
+    // Generate AST after semantic analysis
+    HashMap var_map;
+    HashMap_init(&var_map);
+
+    Program* resolved_ast = resolve_variables(ast, &var_map);
+    if (resolved_ast == NULL) {
+        free(lexer.tokens.arr);
+        free_ast(ast);
+        HashMap_free(&var_map);
+
+        return_code = 6;
+        goto cleanup;
+    }
+
+    // For stopping after semantic analysis
+    if (validate) {
+        if (print) pretty_print(resolved_ast);
+
+        free(lexer.tokens.arr);
+        free_ast(ast);
+        free_ast(resolved_ast);
+        HashMap_free(&var_map);
+
+        goto cleanup;
+    }
+
     // Generate TAC AST (intermediate representation)
     TacProgram* tac_ast;
     tac_ast = get_tac_ast(ast);
     if (tac_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
+        HashMap_free(&var_map);
 
-        return_code = 6;
+        return_code = 7;
         goto cleanup;
     }
 
@@ -200,7 +230,9 @@ int main(int argc, char* argv[]) {
 
         free(lexer.tokens.arr);
         free_ast(ast);
+        free_ast(resolved_ast);
         free_tac_ast(tac_ast);
+        HashMap_free(&var_map);
 
         goto cleanup;
     }
@@ -211,9 +243,11 @@ int main(int argc, char* argv[]) {
     if (asm_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
+        free_ast(resolved_ast);
         free_tac_ast(tac_ast);
+        HashMap_free(&var_map);
 
-        return_code = 7;
+        return_code = 8;
         goto cleanup;
     }
 
@@ -223,8 +257,10 @@ int main(int argc, char* argv[]) {
 
         free(lexer.tokens.arr);
         free_ast(ast);
+        free_ast(resolved_ast);
         free_tac_ast(tac_ast);
         free_asm_ast(asm_ast);
+        HashMap_free(&var_map);
 
         goto cleanup;
     } 
@@ -233,17 +269,21 @@ int main(int argc, char* argv[]) {
     if (emit_assembly(asm_ast, asm_path)) {
         free(lexer.tokens.arr);
         free_ast(ast);
+        free_ast(resolved_ast);
         free_tac_ast(tac_ast);
         free_asm_ast(asm_ast);
+        HashMap_free(&var_map);
 
-        return_code = 8;
+        return_code = 9;
         goto cleanup;
     }         
 
     free(lexer.tokens.arr);
     free_ast(ast);
+    free_ast(resolved_ast);
     free_tac_ast(tac_ast);
     free_asm_ast(asm_ast);
+    HashMap_free(&var_map);
 
     // For stopping after making .s file
     if (assemble) goto cleanup;
@@ -253,7 +293,7 @@ int main(int argc, char* argv[]) {
     unlink(asm_path);
 
     if (asm_return_code != 0) {
-        return_code = 9;
+        return_code = 10;
         goto cleanup;
     }
 

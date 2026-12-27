@@ -6,6 +6,7 @@
 // Prototypes
 static unsigned int hash(const char* str, int buckets);
 
+// djb2
 static unsigned int hash(const char* str, int buckets) {
     unsigned int n = 5381;
     int c = (unsigned char) *str;
@@ -39,32 +40,50 @@ void HashMap_free(HashMap* map) {
     }
 }
 
-int HashMap_is_in(HashMap* map, const char* target) {
-    int idx = hash(target, map->capacity);
+int HashMap_is_in(HashMap* map, const char* key) {
+    int idx = hash(key, map->capacity);
 
     Node* cur = map->buckets[idx];
 
     while (cur != NULL) {
-        if (strcmp(cur->identifier, target) == 0) return 1;
+        if (strcmp(cur->key, key) == 0) return 1;
         cur = cur->next;
     }
 
     return 0;
 }
 
-int HashMap_put(HashMap* map, const char* source) {
-    if (HashMap_is_in(map, source)) return 1;
+int HashMap_put(HashMap* map, const char* key, const char* value) {
+    if (HashMap_is_in(map, key)) return 1;
 
-    int idx = hash(source, map->capacity);
+    int idx = hash(key, map->capacity);
 
     Node* new = malloc(sizeof(Node));
     if (new == NULL) return 2;
 
-    strncpy(new->identifier, source, TOKEN_IDENTIFIER_LENGTH);
-    new->identifier[TOKEN_IDENTIFIER_LENGTH - 1] = '\0';
+    strncpy(new->key, key, TOKEN_IDENTIFIER_LENGTH);
+    strncpy(new->value, value, TOKEN_IDENTIFIER_LENGTH);
+    new->key[TOKEN_IDENTIFIER_LENGTH - 1] = '\0';
+    new->value[TOKEN_IDENTIFIER_LENGTH - 1] = '\0';
 
     new->next = map->buckets[idx];
     map->buckets[idx] = new;
 
     return 0;
+}
+
+int HashMap_get(HashMap* map, const char* key, char* in) {
+    int idx = hash(key, map->capacity);
+    Node* cur = map->buckets[idx];
+
+    while (cur != NULL) {
+        if (strcmp(cur->key, key) == 0) {
+            strncpy(in, cur->value, TOKEN_IDENTIFIER_LENGTH);
+            return 0;
+        }
+
+        cur = cur->next;
+    }
+
+    return 1;
 }

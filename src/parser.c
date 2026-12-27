@@ -493,7 +493,7 @@ static Unop* parse_unop(Lexer* lexer) {
     return unop;
 }
 
-static void free_expression(Expression* exp) {
+void free_expression(Expression* exp) {
     if (exp->type == EXP_CONST || exp->type == EXP_VAR) {
         free(exp);
     }
@@ -516,7 +516,7 @@ static void free_expression(Expression* exp) {
     }
 }
 
-static void free_statement(Statement* statement) {
+void free_statement(Statement* statement) {
     switch(statement->type) {
         case(STATEMENT_RETURN):
             free_expression(statement->ret.value);
@@ -532,7 +532,7 @@ static void free_statement(Statement* statement) {
     free(statement);
 }
 
-static void free_declaration(Declaration* declaration) {
+void free_declaration(Declaration* declaration) {
     if (declaration->init != NULL) {
         free_expression(declaration->init);
     }
@@ -540,7 +540,7 @@ static void free_declaration(Declaration* declaration) {
     free(declaration);
 }
 
-static void free_block_item(BlockItem* item) {
+void free_block_item(BlockItem* item) {
     switch(item->type) {
         case(BLOCKITEM_STATEMENT):
             free_statement(item->s);
@@ -555,7 +555,7 @@ static void free_block_item(BlockItem* item) {
 }
 
 // Free each statement/declaration of block body and the block body itself
-static void free_block_body(BlockItemArray* body) {
+void free_block_body(BlockItemArray* body) {
     for (int i = 0; i < body->size; i++) free_block_item(body->arr[i]);
     free(body->arr);
 }
