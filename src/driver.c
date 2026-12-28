@@ -187,14 +187,17 @@ int main(int argc, char* argv[]) {
     } 
 
     // Generate AST after semantic analysis
-    HashMap var_map;
-    HashMap_init(&var_map);
+    HashMap unresolved_var_map;
+    HashMap resolved_var_map;
+    HashMap_init(&unresolved_var_map);
+    HashMap_init(&resolved_var_map);
 
-    Program* resolved_ast = resolve_variables(ast, &var_map);
+    Program* resolved_ast = resolve_variables(ast, &unresolved_var_map, &resolved_var_map);
     if (resolved_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         return_code = 6;
         goto cleanup;
@@ -207,18 +210,20 @@ int main(int argc, char* argv[]) {
         free(lexer.tokens.arr);
         free_ast(ast);
         free_ast(resolved_ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         goto cleanup;
     }
 
     // Generate TAC AST (intermediate representation)
     TacProgram* tac_ast;
-    tac_ast = get_tac_ast(ast);
+    tac_ast = get_tac_ast(resolved_ast, &resolved_var_map);
     if (tac_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         return_code = 7;
         goto cleanup;
@@ -232,20 +237,22 @@ int main(int argc, char* argv[]) {
         free_ast(ast);
         free_ast(resolved_ast);
         free_tac_ast(tac_ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         goto cleanup;
     }
 
     // Generate assembly AST
     AsmProgram* asm_ast;
-    asm_ast = get_asm_ast(tac_ast);
+    asm_ast = get_asm_ast(tac_ast, &resolved_var_map);
     if (asm_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
         free_ast(resolved_ast);
         free_tac_ast(tac_ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         return_code = 8;
         goto cleanup;
@@ -260,7 +267,8 @@ int main(int argc, char* argv[]) {
         free_ast(resolved_ast);
         free_tac_ast(tac_ast);
         free_asm_ast(asm_ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         goto cleanup;
     } 
@@ -272,7 +280,8 @@ int main(int argc, char* argv[]) {
         free_ast(resolved_ast);
         free_tac_ast(tac_ast);
         free_asm_ast(asm_ast);
-        HashMap_free(&var_map);
+        HashMap_free(&unresolved_var_map);
+        HashMap_free(&resolved_var_map);
 
         return_code = 9;
         goto cleanup;
@@ -283,7 +292,8 @@ int main(int argc, char* argv[]) {
     free_ast(resolved_ast);
     free_tac_ast(tac_ast);
     free_asm_ast(asm_ast);
-    HashMap_free(&var_map);
+    HashMap_free(&unresolved_var_map);
+    HashMap_free(&resolved_var_map);
 
     // For stopping after making .s file
     if (assemble) goto cleanup;

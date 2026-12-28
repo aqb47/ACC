@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "hm.h"
 #include "da.h"
 #include "parser.h"
 #include "lexer.h"
@@ -94,7 +95,7 @@ typedef struct {
     TacFunction* function;
 } TacProgram;
 
-TacProgram* get_tac_ast(Program* c_ast);
+TacProgram* get_tac_ast(Program* c_ast, HashMap* var_map);
 void pretty_print_tac(TacProgram* program);
 void free_tac_ast(TacProgram* program);
 

@@ -23,6 +23,7 @@ static unsigned int hash(const char* str, int buckets) {
 
 void HashMap_init(HashMap* map) {
     map->capacity = TABLE_SIZE;
+    map->size = 0;
     for (int i = 0; i < map->capacity; i++) map->buckets[i] = NULL;
 }
 
@@ -38,6 +39,8 @@ void HashMap_free(HashMap* map) {
             cur = next;
         }
     }
+
+    map->size = 0;
 }
 
 int HashMap_is_in(HashMap* map, const char* key) {
@@ -53,7 +56,7 @@ int HashMap_is_in(HashMap* map, const char* key) {
     return 0;
 }
 
-int HashMap_put(HashMap* map, const char* key, const char* value) {
+int HashMap_put(HashMap* map, const char* key) {
     if (HashMap_is_in(map, key)) return 1;
 
     int idx = hash(key, map->capacity);
@@ -62,28 +65,29 @@ int HashMap_put(HashMap* map, const char* key, const char* value) {
     if (new == NULL) return 2;
 
     strncpy(new->key, key, TOKEN_IDENTIFIER_LENGTH);
-    strncpy(new->value, value, TOKEN_IDENTIFIER_LENGTH);
     new->key[TOKEN_IDENTIFIER_LENGTH - 1] = '\0';
-    new->value[TOKEN_IDENTIFIER_LENGTH - 1] = '\0';
 
     new->next = map->buckets[idx];
+    new->value = map->size + 1;
+
     map->buckets[idx] = new;
+
+    (map->size)++;
 
     return 0;
 }
 
-int HashMap_get(HashMap* map, const char* key, char* in) {
+int HashMap_get_offset(HashMap* map, const char* key) {
     int idx = hash(key, map->capacity);
     Node* cur = map->buckets[idx];
 
     while (cur != NULL) {
         if (strcmp(cur->key, key) == 0) {
-            strncpy(in, cur->value, TOKEN_IDENTIFIER_LENGTH);
-            return 0;
+            return cur->value;
         }
 
         cur = cur->next;
     }
 
-    return 1;
+    return -1;
 }

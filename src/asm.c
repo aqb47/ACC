@@ -2,18 +2,17 @@
 #include "../include/lexer.h"
 #include "../include/tac.h"
 #include "../include/da.h"
+#include "../include/hm.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-
-static int allocated_bytes = 0;
 
 static AsmFunction* get_asm_function(TacFunction* tac_function);
 static int get_asm_instructions(AsmInstructionArray* instructions, TacInstructionArray* tac_instructions);
 static AsmOperand get_asm_operand(TacVal tac_val);
 
-static void replace_pseudoregisters(AsmInstructionArray* instructions);
-static void put_concrete_adress(AsmOperand* operand);
+static void replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map);
+static void put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map);
 
 static int fix_invalid_instructions(AsmInstructionArray* instructions);
 
@@ -39,7 +38,7 @@ static int is_conditional(BinopType type) {
     return ((int) get_cc(type)) != -1;
 }
 
-AsmProgram* get_asm_ast(TacProgram* tac_ast) {
+AsmProgram* get_asm_ast(TacProgram* tac_ast, HashMap* resolved_var_map) {
     // Pass 1: Produce assembly AST, refer to temporary variables directly with pseudoregisters
 
     // Allocate
@@ -58,7 +57,7 @@ AsmProgram* get_asm_ast(TacProgram* tac_ast) {
     }
 
     // Pass 2: Replace pseudoregisters with concrete adresses on the stack
-    replace_pseudoregisters(&asm_program->function->instructions);
+    replace_pseudoregisters(&asm_program->function->instructions, resolved_var_map);
 
     // Pass 3: Fix invalid instructions where both operands are memory adresses
     if (fix_invalid_instructions(&asm_program->function->instructions)) {
@@ -67,7 +66,7 @@ AsmProgram* get_asm_ast(TacProgram* tac_ast) {
     }
 
     // Update total allocated bytes for function prologue
-    asm_program->function->instructions.arr[0].bytes = allocated_bytes;
+    asm_program->function->instructions.arr[0].bytes = resolved_var_map->size * 4;
 
     return asm_program;
 }
@@ -102,7 +101,7 @@ static int get_asm_instructions(AsmInstructionArray* instructions, TacInstructio
     }
 
     // The first instruction will be the stack allocation instruction for the function prologue, the exact bytes to be allocated will be filled in subsequent passes
-    if (AsmInstructionArray_append(instructions, (AsmInstruction) {.type = INSTRUCTION_ALLOCATESTACK, .bytes = allocated_bytes})) {
+    if (AsmInstructionArray_append(instructions, (AsmInstruction) {.type = INSTRUCTION_ALLOCATESTACK, .bytes = 0})) {
         fprintf(stderr, "Error: Could not add stack allocation instruction to asm instruction list\n");
 
         free(instructions->arr);
@@ -299,59 +298,59 @@ static AsmOperand get_asm_operand(TacVal tac_val) {
     return operand;
 }
 
-static void replace_pseudoregisters(AsmInstructionArray* instructions) {
+static void replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map) {
     for (int i = 0; i < instructions->size; i++) {
         switch(instructions->arr[i].type) {
             case(INSTRUCTION_MOV):
                 if (instructions->arr[i].mov.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].mov.src);
+                    put_concrete_adress(&instructions->arr[i].mov.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].mov.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].mov.dst);
+                    put_concrete_adress(&instructions->arr[i].mov.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_UNARY):
                 if (instructions->arr[i].unop.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].unop.dst);
+                    put_concrete_adress(&instructions->arr[i].unop.dst, resolved_var_map);
                 }
 
                 break;
             
             case(INSTRUCTION_BINARY):
                 if (instructions->arr[i].binop.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].binop.src);
+                    put_concrete_adress(&instructions->arr[i].binop.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].binop.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].binop.dst);
+                    put_concrete_adress(&instructions->arr[i].binop.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_IDIV):
                 if (instructions->arr[i].divisor.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].divisor);
+                    put_concrete_adress(&instructions->arr[i].divisor, resolved_var_map);
                 }
 
                 break;
             
             case(INSTRUCTION_CMP):
                 if (instructions->arr[i].cmp.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].cmp.src);
+                    put_concrete_adress(&instructions->arr[i].cmp.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].cmp.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].cmp.dst);
+                    put_concrete_adress(&instructions->arr[i].cmp.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_SETCC):
                 if (instructions->arr[i].set_cc.operand.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].set_cc.operand);
+                    put_concrete_adress(&instructions->arr[i].set_cc.operand, resolved_var_map);
                 }
 
                 break;
@@ -633,15 +632,11 @@ void pretty_print_asm(AsmProgram* program) {
 }
 
 // TODO: When we get to user-declared variables we should search variable-offset pairs for each identifier as the tmp.N format won't work
-static void put_concrete_adress(AsmOperand* operand) {
-    int count;
-    sscanf(operand->identifier, "tmp.%d", &count);
-    count++;
-
-    if (count * 4 > allocated_bytes) allocated_bytes = 4 * count;
+static void put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map) {
+    int offset = HashMap_get_offset(resolved_var_map, operand->identifier);
 
     operand->type = OP_STACK;
-    operand->stack_adress = -4 * count;
+    operand->stack_adress = -4 * offset;
 }
 
 void free_asm_ast(AsmProgram* program) {

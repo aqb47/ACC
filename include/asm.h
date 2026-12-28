@@ -122,7 +122,7 @@ typedef struct {
     AsmFunction* function;
 } AsmProgram;
 
-AsmProgram* get_asm_ast(TacProgram* tac_ast); 
+AsmProgram* get_asm_ast(TacProgram* tac_ast, HashMap* var_map); 
 void pretty_print_asm(AsmProgram* program);
 void free_asm_ast(AsmProgram* program);
 
