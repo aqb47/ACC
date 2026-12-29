@@ -1,5 +1,5 @@
-# ACCompiler
-Compiler project
+# A C Compiler
+Compiler Project
 
 ## Build
 
