@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #define TABLE_SIZE 101
+#define ERR_VAL -1
 
 typedef struct Node Node;
 

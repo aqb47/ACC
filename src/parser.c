@@ -280,7 +280,7 @@ static Declaration* parse_declaration(Lexer* lexer) {
         return NULL;
     }
 
-    strncpy(declaration->identfier, name_token.identifier, TOKEN_IDENTIFIER_LENGTH);
+    strncpy(declaration->identifier, name_token.identifier, TOKEN_IDENTIFIER_LENGTH);
 
     // If the next token is not ';' and is '=', there is an optional intitializer expression
     if (peek_token_type(lexer) != TOK_SEMI) {
@@ -637,6 +637,7 @@ static void pretty_print_statement(Statement* statement) {
         case(STATEMENT_RETURN):
             printf("Return(");
             pretty_print_expression(statement->ret.value);
+            printf(")");
             break;
         case(STATEMENT_EXPRESSION):
             pretty_print_expression(statement->exp);
@@ -648,7 +649,7 @@ static void pretty_print_statement(Statement* statement) {
 static void pretty_print_declaration(Declaration* declaration) {
     printf("Declaration(");
     
-    printf("%s", declaration->identfier);
+    printf("%s", declaration->identifier);
 
     if (declaration->init != NULL) {
         printf(", ");
@@ -688,6 +689,7 @@ static void pretty_print_expression(Expression* exp) {
             pretty_print_expression(exp->assignment->lvalue);
             printf(", ");
             pretty_print_expression(exp->assignment->rvalue);
+            printf(")");
             
             break;
     }

@@ -88,22 +88,22 @@ static Declaration* resolve_declaration(Declaration* c_declaration, HashMap* unr
     if (declaration == NULL) return NULL;
 
     // Check if the declaration variable has already been declared
-    if (HashMap_is_in(unresolved_map, c_declaration->identfier)) {
-        fprintf(stderr, "Error: Attempted duplicate declaration of variable '%s'\n", c_declaration->identfier);
+    if (HashMap_is_in(unresolved_map, c_declaration->identifier)) {
+        fprintf(stderr, "Error: Attempted duplicate declaration of variable '%s'\n", c_declaration->identifier);
         
         free(declaration);
         return NULL;
     }
 
     char unique_name[TOKEN_IDENTIFIER_LENGTH];
-    strcpy(unique_name, c_declaration->identfier);
+    strcpy(unique_name, c_declaration->identifier);
 
     // Put declaration variable in unresolved map
-    HashMap_put(unresolved_map, c_declaration->identfier);
+    HashMap_put(unresolved_map, c_declaration->identifier);
 
     // Generate unique variable name (this should only fail if the identifier is too long)
-    if (generate_unique_name(unique_name, HashMap_get_offset(unresolved_map, c_declaration->identfier), TOKEN_IDENTIFIER_LENGTH)) {
-        fprintf(stderr, "Error: Variable '%s' too long\n", c_declaration->identfier);
+    if (generate_unique_name(unique_name, HashMap_get_offset(unresolved_map, c_declaration->identifier), TOKEN_IDENTIFIER_LENGTH)) {
+        fprintf(stderr, "Error: Variable '%s' too long\n", c_declaration->identifier);
 
         free(declaration);
         return NULL;
@@ -111,7 +111,7 @@ static Declaration* resolve_declaration(Declaration* c_declaration, HashMap* unr
 
     // Put that in resolved map and copy it to new declaration identifier
     HashMap_put(resolved_map, unique_name);
-    strncpy(declaration->identfier, unique_name, TOKEN_IDENTIFIER_LENGTH);
+    strncpy(declaration->identifier, unique_name, TOKEN_IDENTIFIER_LENGTH);
 
     // If initializer exists resolve that
     if (c_declaration->init != NULL) {

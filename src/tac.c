@@ -117,14 +117,14 @@ static int get_tac_instructions_from_body(TacInstructionArray* instructions, Blo
 
                 break;
 
-            case(BLOCKITEM_DECLARATION):
+            case(BLOCKITEM_DECLARATION): {
                 // If declaration has no initializer we don't need to add any instructions
                 if (c_body->arr[i]->d->init == NULL) break;
 
                 // Else evaluate the initializer expressions
                 TacVal rhs = emit_tac(instructions, c_body->arr[i]->d->init, var_map);
                 TacVal lhs = {.type = TACVAL_VAR};
-                strcpy(lhs.name, c_body->arr[i]->d->identfier);
+                strcpy(lhs.name, c_body->arr[i]->d->identifier);
 
                 if (rhs.type == TACVAL_ERR) {
                     fprintf(stderr, "Error: TAC Emission failed while reading initializer\n");
@@ -139,6 +139,7 @@ static int get_tac_instructions_from_body(TacInstructionArray* instructions, Blo
                 }
 
                 break;
+            }
         }
     }
 
@@ -153,12 +154,10 @@ static int get_tac_instructions_from_statement(TacInstructionArray* instructions
 
             if (return_val.type == TACVAL_ERR) {
                 fprintf(stderr, "Error: TAC Emission failed\n");
-                free(instructions->arr);
                 return 2;
             }
 
             if (TacInstructionArray_append(instructions, (TacInstruction) {.type = TACINSTRUCTION_RETURN, .val = return_val})) {
-                free(instructions->arr);
                 return 3;
             }
 
@@ -377,25 +376,14 @@ static TacVal emit_tac(TacInstructionArray* instructions, Expression* c_exp, Has
     return (TacVal) {.type = TACVAL_ERR};
 }
 
-// If a TAC function has no return instruction this function adds an additional Return(0) instruction at the end
+// Unconditionally add Return(0) to end of instructions
 static int fix_no_return(TacInstructionArray* instructions) {
-    int has_return = 0;
+    TacVal return_val = {.type = TACVAL_CONST, .val = 0};
 
-    for (int i = 0; i < instructions->size; i++) {
-        if (instructions->arr[i].type == TACINSTRUCTION_RETURN) {
-            has_return = 1;
-            break;
-        }
-    }
-
-    if (!has_return) {
-        TacVal return_val = {.type = TACVAL_CONST, .val = 0};
-
-        if (TacInstructionArray_append(instructions, (TacInstruction) {.type = TACINSTRUCTION_RETURN, .val = return_val})) {
-            fprintf(stderr, "Error: Could not add return instruction to end of non-void function\n");
-            
-            return 1;
-        }
+    if (TacInstructionArray_append(instructions, (TacInstruction) {.type = TACINSTRUCTION_RETURN, .val = return_val})) {
+        fprintf(stderr, "Error: Could not add return instruction to end of non-void function\n");
+        
+        return 1;
     }
 
     return 0;

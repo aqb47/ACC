@@ -97,7 +97,7 @@ typedef struct {
 } Statement;
 
 typedef struct {
-    char identfier[TOKEN_IDENTIFIER_LENGTH];
+    char identifier[TOKEN_IDENTIFIER_LENGTH];
     Expression* init; // Optional
 } Declaration;
 

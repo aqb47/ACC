@@ -89,5 +89,5 @@ int HashMap_get_offset(HashMap* map, const char* key) {
         cur = cur->next;
     }
 
-    return -1;
+    return ERR_VAL;
 }

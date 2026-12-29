@@ -11,8 +11,8 @@ static AsmFunction* get_asm_function(TacFunction* tac_function);
 static int get_asm_instructions(AsmInstructionArray* instructions, TacInstructionArray* tac_instructions);
 static AsmOperand get_asm_operand(TacVal tac_val);
 
-static void replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map);
-static void put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map);
+static int replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map);
+static int put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map);
 
 static int fix_invalid_instructions(AsmInstructionArray* instructions);
 
@@ -57,7 +57,10 @@ AsmProgram* get_asm_ast(TacProgram* tac_ast, HashMap* resolved_var_map) {
     }
 
     // Pass 2: Replace pseudoregisters with concrete adresses on the stack
-    replace_pseudoregisters(&asm_program->function->instructions, resolved_var_map);
+    if (replace_pseudoregisters(&asm_program->function->instructions, resolved_var_map)) {
+        free_asm_ast(asm_program);
+        return NULL;
+    }
 
     // Pass 3: Fix invalid instructions where both operands are memory adresses
     if (fix_invalid_instructions(&asm_program->function->instructions)) {
@@ -298,66 +301,74 @@ static AsmOperand get_asm_operand(TacVal tac_val) {
     return operand;
 }
 
-static void replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map) {
+static int replace_pseudoregisters(AsmInstructionArray* instructions, HashMap* resolved_var_map) {
+    int return_code = 0;
+
     for (int i = 0; i < instructions->size; i++) {
         switch(instructions->arr[i].type) {
             case(INSTRUCTION_MOV):
                 if (instructions->arr[i].mov.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].mov.src, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].mov.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].mov.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].mov.dst, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].mov.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_UNARY):
                 if (instructions->arr[i].unop.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].unop.dst, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].unop.dst, resolved_var_map);
                 }
 
                 break;
             
             case(INSTRUCTION_BINARY):
                 if (instructions->arr[i].binop.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].binop.src, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].binop.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].binop.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].binop.dst, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].binop.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_IDIV):
                 if (instructions->arr[i].divisor.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].divisor, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].divisor, resolved_var_map);
                 }
 
                 break;
             
             case(INSTRUCTION_CMP):
                 if (instructions->arr[i].cmp.src.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].cmp.src, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].cmp.src, resolved_var_map);
                 }
 
                 if (instructions->arr[i].cmp.dst.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].cmp.dst, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].cmp.dst, resolved_var_map);
                 }
 
                 break;
 
             case(INSTRUCTION_SETCC):
                 if (instructions->arr[i].set_cc.operand.type == OP_PSEUDO) {
-                    put_concrete_adress(&instructions->arr[i].set_cc.operand, resolved_var_map);
+                    return_code += put_concrete_adress(&instructions->arr[i].set_cc.operand, resolved_var_map);
                 }
 
                 break;
 
             default: break;
         }
+
+        if (return_code) {
+            return 1;
+        }
     }
+
+    return 0;
 }
 
 static int fix_invalid_instructions(AsmInstructionArray* instructions) {
@@ -619,24 +630,30 @@ static void pretty_print_asm_instructions(AsmInstructionArray instructions) {
 
                 break;
         }
+
+        printf("\n");
     }
 }
 
 void pretty_print_asm(AsmProgram* program) {
     printf("Program(\n");
-    printf("\tFunction(\n");
-    printf("\t\tname='%s'\n", program->function->name);
-    printf("\t\tbody=("); pretty_print_asm_instructions(program->function->instructions); printf(")\n");
-    printf("\t)\n");
+    printf("Function(\n");
+    printf("name='%s'\n", program->function->name);
+    printf("body=("); pretty_print_asm_instructions(program->function->instructions); printf(")\n");
+    printf(")\n");
     printf(")\n");
 }
 
-// TODO: When we get to user-declared variables we should search variable-offset pairs for each identifier as the tmp.N format won't work
-static void put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map) {
+static int put_concrete_adress(AsmOperand* operand, HashMap* resolved_var_map) {
     int offset = HashMap_get_offset(resolved_var_map, operand->identifier);
+    if (offset == ERR_VAL) {
+        return 1;
+    }
 
     operand->type = OP_STACK;
     operand->stack_adress = -4 * offset;
+
+    return 0;
 }
 
 void free_asm_ast(AsmProgram* program) {

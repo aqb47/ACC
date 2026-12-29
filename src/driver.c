@@ -222,6 +222,7 @@ int main(int argc, char* argv[]) {
     if (tac_ast == NULL) {
         free(lexer.tokens.arr);
         free_ast(ast);
+        free_ast(resolved_ast);
         HashMap_free(&unresolved_var_map);
         HashMap_free(&resolved_var_map);
 
