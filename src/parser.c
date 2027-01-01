@@ -43,6 +43,8 @@ static const char* tok_name(TokType type) {
         case(TOK_RBRACE): return "'}'";
         case(TOK_RPAREN): return "')'";
         case(TOK_RETURN): return "return";
+        case(TOK_IF): return "if";
+        case(TOK_ELSE): return "else";
         case(TOK_SEMI): return "';'";
         case(TOK_VOID): return "void";
         case(TOK_HYPHEN): return "-";
@@ -66,6 +68,8 @@ static const char* tok_name(TokType type) {
         case(TOK_LANGLEEQUAL): return "<=";
         case(TOK_RANGLEEQUAL): return ">=";
         case(TOK_EQUAL): return "=";
+        case(TOK_COLON): return ":";
+        case(TOK_QUESTION): return "?";
         case(TOK_DECREMENT): return "--";
     }
 
@@ -238,6 +242,18 @@ static Statement* parse_statement(Lexer* lexer) {
         statement->type = STATEMENT_NULL;
         consume_token(lexer);
     }
+    else if (peek_token_type(lexer) == TOK_IF) {
+        statement->type = STATEMENT_IF;
+        consume_token(lexer);
+    }
+    // We can't have an independent 'else' without a preceding 'if'
+    else if (peek_token_type(lexer) == TOK_ELSE) {
+        fprintf(stderr, "Error: Invalid 'else' with no preceding 'if'\n");
+        
+        free(statement);
+        return NULL;
+    }
+
     else statement->type = STATEMENT_EXPRESSION;
 
     Expression* exp;
@@ -256,7 +272,60 @@ static Statement* parse_statement(Lexer* lexer) {
             return NULL;
         }
     }
-    
+    else if (statement->type == STATEMENT_IF) {
+        // Expect '('
+        if (!expect_token(lexer, TOK_LPAREN, NULL)) {
+            free(statement);
+            return NULL;
+        }
+
+        // Expect expression
+        Expression* condition = parse_expression(lexer, 0);
+        if (condition == NULL) {
+            free(statement);
+            return NULL;
+        }
+
+        // Expect ')'
+        if (!expect_token(lexer, TOK_RPAREN, NULL)) {
+            free_expression(condition);
+            free(statement);
+            return NULL;
+        }
+
+        // Expect statement
+        Statement* then = parse_statement(lexer);
+        if (then == NULL) {
+            free_expression(condition);
+            free(statement);
+            return NULL;
+        }
+
+        // Check if there's an else
+        if (peek_token_type(lexer) == TOK_ELSE) {
+            // Parse the else
+            consume_token(lexer);
+
+            Statement* else_statement = parse_statement(lexer);
+            if (else_statement == NULL) {
+                free_statement(then);
+                free_expression(condition);
+                free(statement);
+                return NULL;
+            }
+
+            statement->if_statement.else_statement = else_statement;
+        }
+        else {
+            // No else, set else_statement to NULL
+            consume_token(lexer);
+            statement->if_statement.else_statement = NULL;
+        }
+
+        statement->if_statement.condition = condition;
+        statement->if_statement.then = then;
+    }
+
     if (statement->type == STATEMENT_RETURN) statement->ret.value = exp;
     else if (statement->type == STATEMENT_EXPRESSION) statement->exp = exp;
 
@@ -402,6 +471,8 @@ static Expression* parse_expression(Lexer* lexer, int min_precedence) {
                 return NULL;
             }
 
+            assignment_expr->type = EXP_ASSIGNMENT;
+
             assignment_expr->assignment = malloc(sizeof(Assignment));
             if (assignment_expr->assignment == NULL) {
                 free(assignment_expr);
@@ -410,12 +481,59 @@ static Expression* parse_expression(Lexer* lexer, int min_precedence) {
                 return NULL;
             }
 
-            assignment_expr->type = EXP_ASSIGNMENT;
-
             assignment_expr->assignment->lvalue = left;
             assignment_expr->assignment->rvalue = right;
 
             left = assignment_expr;
+        }
+        else if (next_token_type == TOK_QUESTION) {
+            // Parse middle
+            Expression* middle = parse_expression(lexer, precedence(next_token_type)); // Right associativity
+            if (middle == NULL) {
+                free_expression(left);
+                return NULL;
+            }
+
+            // Expect ':'
+            if (!expect_token(lexer, TOK_COLON, NULL)) {
+                free_expression(left);
+                free_expression(middle);
+                return NULL;
+            }
+
+            // Parse right
+            Expression* right = parse_expression(lexer, precedence(next_token_type));
+            if (right == NULL) {
+                free_expression(middle);
+                free_expression(left);
+                return NULL;
+            }
+
+            // left = Conditional(left, middle, right)
+            Expression* condtional_expr = malloc(sizeof(Expression));
+            if (condtional_expr == NULL) {
+                free_expression(middle);
+                free_expression(left);
+                free_expression(right);
+                return NULL;
+            }
+
+            condtional_expr->type = EXP_CONDITIONAL;
+
+            condtional_expr->conditional = malloc(sizeof(Conditional));
+            if (condtional_expr->conditional == NULL) {
+                free(condtional_expr);
+                free_expression(middle);
+                free_expression(left);
+                free_expression(right);
+                return NULL;
+            }
+
+            condtional_expr->conditional->condition = left;
+            condtional_expr->conditional->then = middle;
+            condtional_expr->conditional->else_exp = right;
+
+            left = condtional_expr;
         }
         else {
             BinopType operator = get_binoptype(next_token_type);
@@ -514,6 +632,13 @@ void free_expression(Expression* exp) {
         free(exp->binop);
         free(exp);
     }
+    else if (exp->type == EXP_CONDITIONAL) {
+        free_expression(exp->conditional->condition);
+        free_expression(exp->conditional->then);
+        free_expression(exp->conditional->else_exp);
+        free(exp->conditional);
+        free(exp);
+    }
 }
 
 void free_statement(Statement* statement) {
@@ -525,6 +650,11 @@ void free_statement(Statement* statement) {
         case(STATEMENT_EXPRESSION):
             free_expression(statement->exp);
             break;
+
+        case(STATEMENT_IF):
+            free_expression(statement->if_statement.condition);
+            free_statement(statement->if_statement.then);
+            free_statement(statement->if_statement.else_statement);
 
         default: break;
     }
@@ -642,6 +772,17 @@ static void pretty_print_statement(Statement* statement) {
         case(STATEMENT_EXPRESSION):
             pretty_print_expression(statement->exp);
             break;
+        case(STATEMENT_IF):
+            printf("If(");
+            pretty_print_expression(statement->if_statement.condition);
+            printf(")");
+            printf("\n");
+            pretty_print_statement(statement->if_statement.then);
+
+            if (statement->if_statement.else_statement != NULL) {
+                printf("\nelse\n");
+                pretty_print_statement(statement->if_statement.else_statement);
+            }
     }
     printf(")");
 }
@@ -692,11 +833,21 @@ static void pretty_print_expression(Expression* exp) {
             printf(")");
             
             break;
+        case(EXP_CONDITIONAL):
+            printf("Conditional(");
+            pretty_print_expression(exp->conditional->condition);
+            printf(",");
+            pretty_print_expression(exp->conditional->then);
+            printf(",");
+            pretty_print_expression(exp->conditional->else_exp);
+            printf(")");
+
+            break;
     }
 }
 
 static int is_binop(TokType type) {
-    return ((int) get_binoptype(type) != -1) || type == TOK_EQUAL;
+    return ((int) get_binoptype(type) != -1) || type == TOK_EQUAL || type == TOK_QUESTION;
 }
 
 static BinopType get_binoptype(TokType type) {
@@ -749,6 +900,7 @@ static int precedence(TokType type) {
         case(TOK_TWOAMPERSAND): return 20;
         case(TOK_TWOPIPE): return 10;
 
+        case(TOK_QUESTION): return 6;
         case(TOK_EQUAL): return 2;
 
         default: return -1;

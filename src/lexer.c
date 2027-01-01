@@ -56,6 +56,8 @@ static TokType get_keyword_toktype(char* str) {
     if (strcmp(str, "return") == 0) return TOK_RETURN;
     if (strcmp(str, "void") == 0) return TOK_VOID;
     if (strcmp(str, "int") == 0) return TOK_INT;
+    if (strcmp(str, "if") == 0) return TOK_IF;
+    if (strcmp(str, "else") == 0) return TOK_ELSE;
 
     return TOK_IDENT;
 }
@@ -86,6 +88,9 @@ static TokType get_char_toktype(char c) {
         case('>'): return TOK_RANGLE;
 
         case('='): return TOK_EQUAL;
+
+        case(':'): return TOK_COLON;
+        case('?'): return TOK_QUESTION;
 
         case(';'): return TOK_SEMI;
 
@@ -250,7 +255,9 @@ void print_token_list(TokArray token_list) {
             case(TOK_RETURN): printf("return "); break;
             case(TOK_INT): printf("int "); break;
             case(TOK_VOID): printf("void "); break;
-            
+            case(TOK_IF): printf("if "); break;
+            case(TOK_ELSE): printf("else "); break;
+
             case(TOK_LBRACE): printf("{ "); break;
             case(TOK_LPAREN): printf("( "); break;
             case(TOK_RBRACE): printf("} "); break;
@@ -285,6 +292,9 @@ void print_token_list(TokArray token_list) {
             case(TOK_RANGLEEQUAL): printf(">= "); break;
 
             case(TOK_EQUAL): printf("= "); break;
+            case(TOK_COLON): printf(": "); break;
+
+            case(TOK_QUESTION): printf("? "); break;
 
             case(TOK_SEMI): printf("; "); break;
             

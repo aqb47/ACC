@@ -12,13 +12,16 @@ typedef struct Expression Expression;
 typedef struct Unop Unop;
 typedef struct Binop Binop;
 typedef struct Assignment Assignment;
+typedef struct Conditional Conditional;
+typedef struct Statement Statement;
 
 typedef enum {
     EXP_CONST,
     EXP_VAR,
     EXP_UNOP,
     EXP_BINOP,
-    EXP_ASSIGNMENT
+    EXP_ASSIGNMENT,
+    EXP_CONDITIONAL
 } ExpressionType;
 
 struct Expression {
@@ -30,12 +33,19 @@ struct Expression {
         Unop* unop;
         Binop* binop;
         Assignment* assignment;
+        Conditional* conditional;
     };
 };
 
 struct Assignment {
     Expression* lvalue;
     Expression* rvalue;
+};
+
+struct Conditional {
+    Expression* condition;
+    Expression* then;
+    Expression* else_exp;
 };
 
 typedef enum {
@@ -81,10 +91,11 @@ struct Binop {
 typedef enum {
     STATEMENT_RETURN,
     STATEMENT_EXPRESSION,
+    STATEMENT_IF,
     STATEMENT_NULL
 } StatementType;
 
-typedef struct {
+struct Statement {
     StatementType type;
 
     union {
@@ -93,8 +104,14 @@ typedef struct {
         } ret;
 
         Expression* exp;
+
+        struct {
+            Expression* condition;
+            Statement* then;
+            Statement* else_statement;
+        } if_statement;
     };
-} Statement;
+};
 
 typedef struct {
     char identifier[TOKEN_IDENTIFIER_LENGTH];

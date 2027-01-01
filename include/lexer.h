@@ -49,7 +49,12 @@ typedef enum {
 
     TOK_EQUAL, // =
 
+    TOK_COLON, // :
+    TOK_QUESTION, // ?
+
     TOK_INT,
+    TOK_IF,
+    TOK_ELSE,
     TOK_VOID,
     TOK_RETURN,
 

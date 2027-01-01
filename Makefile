@@ -1,5 +1,5 @@
 CC = gcc
-TARGET := ac
+TARGET := acc
 SOURCES := $(wildcard src/*.c)
 HEADERS := $(wildcard include/*.h)
 

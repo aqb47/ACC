@@ -639,7 +639,7 @@ void pretty_print_asm(AsmProgram* program) {
     printf("Program(\n");
     printf("Function(\n");
     printf("name='%s'\n", program->function->name);
-    printf("body=("); pretty_print_asm_instructions(program->function->instructions); printf(")\n");
+    printf("body=(\n"); pretty_print_asm_instructions(program->function->instructions); printf(")\n");
     printf(")\n");
     printf(")\n");
 }
