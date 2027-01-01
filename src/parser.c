@@ -317,8 +317,6 @@ static Statement* parse_statement(Lexer* lexer) {
             statement->if_statement.else_statement = else_statement;
         }
         else {
-            // No else, set else_statement to NULL
-            consume_token(lexer);
             statement->if_statement.else_statement = NULL;
         }
 
@@ -488,7 +486,7 @@ static Expression* parse_expression(Lexer* lexer, int min_precedence) {
         }
         else if (next_token_type == TOK_QUESTION) {
             // Parse middle
-            Expression* middle = parse_expression(lexer, precedence(next_token_type)); // Right associativity
+            Expression* middle = parse_expression(lexer, 0);
             if (middle == NULL) {
                 free_expression(left);
                 return NULL;
@@ -502,7 +500,7 @@ static Expression* parse_expression(Lexer* lexer, int min_precedence) {
             }
 
             // Parse right
-            Expression* right = parse_expression(lexer, precedence(next_token_type));
+            Expression* right = parse_expression(lexer, 0);
             if (right == NULL) {
                 free_expression(middle);
                 free_expression(left);
@@ -654,7 +652,7 @@ void free_statement(Statement* statement) {
         case(STATEMENT_IF):
             free_expression(statement->if_statement.condition);
             free_statement(statement->if_statement.then);
-            free_statement(statement->if_statement.else_statement);
+            if (statement->if_statement.else_statement != NULL) free_statement(statement->if_statement.else_statement);
 
         default: break;
     }
