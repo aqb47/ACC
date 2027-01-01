@@ -11,6 +11,8 @@
 static int temp_var_count = 0;
 static int and_label_count = 0;
 static int or_label_count = 0;
+static int if_label_count = 0;
+static int conditional_label_count = 0;
 
 // Prototypes
 static TacFunction* get_tac_function(Function* c_function, HashMap* var_map);
@@ -153,7 +155,7 @@ static int get_tac_instructions_from_statement(TacInstructionArray* instructions
             TacVal return_val = emit_tac(instructions, c_statement->ret.value, var_map);
 
             if (return_val.type == TACVAL_ERR) {
-                fprintf(stderr, "Error: TAC Emission failed\n");
+                fprintf(stderr, "Error: TAC Emission failed in return statement\n");
                 return 2;
             }
 
@@ -167,8 +169,68 @@ static int get_tac_instructions_from_statement(TacInstructionArray* instructions
         case(STATEMENT_EXPRESSION): {
             // For an expression statement we just evaluate the expression without adding a return instruction
             if (emit_tac(instructions, c_statement->exp, var_map).type == TACVAL_ERR) {
-                fprintf(stderr, "Error: TAC Emission failed\n");
+                fprintf(stderr, "Error: TAC Emission failed in expression statement\n");
                 return 4;
+            }
+
+            break;
+        }
+
+        case(STATEMENT_IF): {
+            // Make else and end labels
+            TacInstruction else_label = {.type = TACINSTRUCTION_LABEL};
+            sprintf(else_label.label.identifier, "else.%d", if_label_count);
+
+            TacInstruction end_label = {.type = TACINSTRUCTION_LABEL};
+            sprintf(end_label.label.identifier, "if_end.%d", if_label_count);
+
+            if_label_count++;
+
+            // Get instructions for condition
+            TacVal condition_result = emit_tac(instructions, c_statement->if_statement.condition, var_map);
+            if (condition_result.type == TACVAL_ERR) {
+                fprintf(stderr, "Error: TAC Emission failed for condition of 'if' statement\n");
+                return 5;
+            }
+
+            TacInstruction jump_if_zero = {.type = TACINSTRUCTION_JUMPIFZERO, .conditional_jump.condition = condition_result};
+
+            // If there is no else the jump should be to the end
+            if (c_statement->if_statement.else_statement == NULL) {
+                strcpy(jump_if_zero.conditional_jump.identifier, end_label.label.identifier);
+            }
+            // If there is an else the jump should be to the else label
+            else {
+                strcpy(jump_if_zero.conditional_jump.identifier, else_label.label.identifier);
+            }
+
+            if (TacInstructionArray_append(instructions, jump_if_zero)) {
+                fprintf(stderr, "Error: Could not add jump instruction for 'if' statement\n");
+                return 6;          
+            }
+
+            // Get instructions for 'then'
+            if (get_tac_instructions_from_statement(instructions, c_statement->if_statement.then, var_map)) {
+                return 7;
+            }
+
+            // Now if there is an else we have to add a jump to the end after the 'then' instruction, followed by a label for else and the else instructions
+            if (c_statement->if_statement.else_statement != NULL) {
+                TacInstruction jump_to_end = {.type = TACINSTRUCTION_JUMP};
+                strcpy(jump_to_end.unconditional_jump.identifier, end_label.label.identifier);
+
+                if (TacInstructionArray_append(instructions, jump_to_end) ||
+                    TacInstructionArray_append(instructions, else_label) ||
+                    get_tac_instructions_from_statement(instructions, c_statement->if_statement.else_statement, var_map)) {
+                    fprintf(stderr, "Error: Could not add jump to end instruction and else label to instruction list\n");
+                    return 7;
+                }
+            }
+
+            // Add the end label
+            if (TacInstructionArray_append(instructions, end_label)) {
+                fprintf(stderr, "Error: Could not add end label\n");
+                return 8;
             }
 
             break;
@@ -315,6 +377,65 @@ static TacVal emit_tac(TacInstructionArray* instructions, Expression* c_exp, Has
             }
 
             return var;
+        }
+
+        case(EXP_CONDITIONAL): {
+            // Generate labels
+            TacInstruction else_label = {.type = TACINSTRUCTION_LABEL};
+            sprintf(else_label.label.identifier, "conditional_else.%d", conditional_label_count);
+
+            TacInstruction end_label = {.type = TACINSTRUCTION_LABEL};
+            sprintf(end_label.label.identifier, "conditional_end.%d", conditional_label_count);
+
+            conditional_label_count++;
+
+            // Result variable
+            TacVal result = {.type = TACVAL_VAR};
+            generate_temp_name(&result, var_map);
+
+            // Get result of conditional
+            TacVal condition_result = emit_tac(instructions, c_exp->conditional->condition, var_map);
+            if (condition_result.type == TACVAL_ERR) {
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            TacInstruction jump_if_zero = {.type = TACINSTRUCTION_JUMPIFZERO, .conditional_jump.condition = condition_result};
+            strcpy(jump_if_zero.conditional_jump.identifier, else_label.label.identifier);
+            
+            if (TacInstructionArray_append(instructions, jump_if_zero)) {
+                fprintf(stderr, "Error: Could not add jump instruction for ternary operator\n");
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            // Calculate first expression
+            TacVal then_result = emit_tac(instructions, c_exp->conditional->then, var_map);
+            if (condition_result.type == TACVAL_ERR) {
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            // Copy to result of conditional and jump to end, then add else label
+            TacInstruction jump_to_end = {.type = TACINSTRUCTION_JUMP};
+            strcpy(jump_to_end.unconditional_jump.identifier, end_label.label.identifier);
+
+            if (TacInstructionArray_append(instructions, (TacInstruction) {.type = TACINSTRUCTION_COPY, .copy.dst = result, .copy.src = then_result}) ||
+                TacInstructionArray_append(instructions, jump_to_end) ||
+                TacInstructionArray_append(instructions, else_label)) {
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            // Calculate second expression
+            TacVal else_result = emit_tac(instructions, c_exp->conditional->else_exp, var_map);
+            if (else_result.type == TACVAL_ERR) {
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            // Copy to result of conditional and add end label
+            if (TacInstructionArray_append(instructions, (TacInstruction) {.type = TACINSTRUCTION_COPY, .copy.dst = result, .copy.src = else_result}) ||
+                TacInstructionArray_append(instructions, end_label)) {
+                return (TacVal) {.type = TACVAL_ERR};
+            }
+
+            return result;
         }
         
         // If expression is a unary operation

@@ -155,6 +155,35 @@ static Statement* resolve_statement(Statement* c_statement, HashMap* unresolved_
 
             break;
 
+        case(STATEMENT_IF):
+            statement->if_statement.condition = resolve_expression(c_statement->if_statement.condition, unresolved_map, resolved_map);
+            if (statement->if_statement.condition == NULL) {
+                free(statement);
+                return NULL;
+            }
+
+            statement->if_statement.then = resolve_statement(c_statement->if_statement.then, unresolved_map, resolved_map);
+            if (statement->if_statement.then == NULL) {
+                free_expression(statement->if_statement.condition);
+                free(statement);
+                return NULL;
+            }
+
+            if (c_statement->if_statement.else_statement != NULL) {
+                statement->if_statement.else_statement = resolve_statement(c_statement->if_statement.else_statement, unresolved_map, resolved_map);
+                if (statement->if_statement.else_statement == NULL) {
+                    free_expression(statement->if_statement.condition);
+                    free_statement(statement->if_statement.then);
+                    free(statement);
+                    return NULL;
+                }
+            }
+            else {
+                statement->if_statement.else_statement = NULL;
+            }
+
+            break;
+
         case(STATEMENT_NULL): break;
     }
 
@@ -217,6 +246,39 @@ static Expression* resolve_expression(Expression* c_expression, HashMap* unresol
 
         case(EXP_CONST):
             exp->constant = c_expression->constant;
+            break;
+
+        case(EXP_CONDITIONAL):
+            exp->conditional = malloc(sizeof(Conditional));
+            if (exp->conditional == NULL) {
+                free(exp);
+                return NULL;
+            }
+
+            exp->conditional->condition = resolve_expression(c_expression->conditional->condition, unresolved_map, resolved_map);
+            if (exp->conditional->condition == NULL) {
+                free(exp->conditional);
+                free(exp);
+                return NULL;
+            }
+
+            exp->conditional->then = resolve_expression(c_expression->conditional->then, unresolved_map, resolved_map);
+            if (exp->conditional->then == NULL) {
+                free_expression(exp->conditional->condition);
+                free(exp->conditional);
+                free(exp);
+                return NULL;
+            }
+
+            exp->conditional->else_exp = resolve_expression(c_expression->conditional->else_exp, unresolved_map, resolved_map);
+            if (exp->conditional->else_exp == NULL) {
+                free_expression(exp->conditional->then);
+                free_expression(exp->conditional->condition);
+                free(exp->conditional);
+                free(exp);
+                return NULL;
+            }
+
             break;
         
         case(EXP_BINOP):

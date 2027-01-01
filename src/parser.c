@@ -500,7 +500,7 @@ static Expression* parse_expression(Lexer* lexer, int min_precedence) {
             }
 
             // Parse right
-            Expression* right = parse_expression(lexer, 0);
+            Expression* right = parse_expression(lexer, precedence(next_token_type)); // Right associativity
             if (right == NULL) {
                 free_expression(middle);
                 free_expression(left);
